@@ -7,12 +7,14 @@ on:
       - "node/**"
       - "conformance/**"
       - ".github/workflows/ci-node.yml"
+      - ".github/workflows/release-node.yml"
   pull_request:
     branches: [main]
     paths:
       - "node/**"
       - "conformance/**"
       - ".github/workflows/ci-node.yml"
+      - ".github/workflows/release-node.yml"
 
 defaults:
   run:

@@ -48,8 +48,19 @@ jobs:
           npm run build
       - run: npm ci
       - run: npm run check
-      - run: npm publish --workspace @spacexr/3d-tiles-core --access public --provenance
-      - run: npm publish --workspace @spacexr/3d-tiles-runtime --access public --provenance
+      # A version may already be on npm when it was published by hand before the tag was pushed:
+      # skip the upload then, and still create the GitHub release.
+      - name: Publish the packages whose version is not on npm yet
+        run: |
+          for workspace in packages/core packages/runtime; do
+            name="$(node -p "require('./${workspace}/package.json').name")"
+            version="$(node -p "require('./${workspace}/package.json').version")"
+            if npm view "${name}@${version}" version > /dev/null 2>&1; then
+              echo "${name}@${version} is already on npm; nothing to publish."
+            else
+              npm publish --workspace "${name}" --access public --provenance
+            fi
+          done
 
       - name: Dump npm debug logs on failure
         if: failure()
