@@ -32,6 +32,10 @@ jobs:
         with:
           repository: pandaGaume/spacexr-tiling
           path: spacexr-tiling
+      - uses: actions/checkout@v7
+        with:
+          repository: pandaGaume/geometry_ts
+          path: geometry_ts
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node-version }}
@@ -39,6 +43,11 @@ jobs:
           cache-dependency-path: 3d-tiles-core/node/package-lock.json
       - name: Build spacexr-tiling
         working-directory: spacexr-tiling
+        run: |
+          npm ci
+          npm run build
+      - name: Build geometry_ts
+        working-directory: geometry_ts
         run: |
           npm ci
           npm run build
