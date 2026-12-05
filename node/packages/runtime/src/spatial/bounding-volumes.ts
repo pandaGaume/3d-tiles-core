@@ -1,17 +1,17 @@
 import type { Box, Region, Sphere } from "@spacexr/3d-tiles-core";
 import type { GeodeticSystem } from "@spacexr/geodesy";
+import { cartesian3, matrix4 } from "@spacexr/geometry";
 
 import type { IAxisAlignedBox, IBoundingSphere3, IEcefSpatialState, IVector3 } from "./ecef-types";
-import { maximumScale, transformPoint, transformVector, vectorLength } from "./matrix";
 
 export type EcefBounds = Pick<IEcefSpatialState, "boundingBox" | "boundingSphere">;
 
 export function boundsFromBox(box: Box, matrix: Float64Array): EcefBounds {
-    const center = transformPoint(matrix, { x: box[0], y: box[1], z: box[2] });
+    const center = matrix4.transformPoint(matrix, { x: box[0], y: box[1], z: box[2] });
     const axes = [
-        transformVector(matrix, { x: box[3], y: box[4], z: box[5] }),
-        transformVector(matrix, { x: box[6], y: box[7], z: box[8] }),
-        transformVector(matrix, { x: box[9], y: box[10], z: box[11] }),
+        matrix4.transformDirection(matrix, { x: box[3], y: box[4], z: box[5] }),
+        matrix4.transformDirection(matrix, { x: box[6], y: box[7], z: box[8] }),
+        matrix4.transformDirection(matrix, { x: box[9], y: box[10], z: box[11] }),
     ];
     const extent = {
         x: Math.abs(axes[0]!.x) + Math.abs(axes[1]!.x) + Math.abs(axes[2]!.x),
@@ -24,7 +24,7 @@ export function boundsFromBox(box: Box, matrix: Float64Array): EcefBounds {
             for (const zSign of [-1, 1]) {
                 radius = Math.max(
                     radius,
-                    vectorLength({
+                    cartesian3.length({
                         x: xSign * axes[0]!.x + ySign * axes[1]!.x + zSign * axes[2]!.x,
                         y: xSign * axes[0]!.y + ySign * axes[1]!.y + zSign * axes[2]!.y,
                         z: xSign * axes[0]!.z + ySign * axes[1]!.z + zSign * axes[2]!.z,
@@ -43,8 +43,8 @@ export function boundsFromBox(box: Box, matrix: Float64Array): EcefBounds {
 }
 
 export function boundsFromSphere(sphere: Sphere, matrix: Float64Array): EcefBounds {
-    const center = transformPoint(matrix, { x: sphere[0], y: sphere[1], z: sphere[2] });
-    const radius = sphere[3] * maximumScale(matrix);
+    const center = matrix4.transformPoint(matrix, { x: sphere[0], y: sphere[1], z: sphere[2] });
+    const radius = sphere[3] * matrix4.maximumScale(matrix);
     return {
         boundingSphere: { center, radius },
         boundingBox: {
@@ -100,10 +100,7 @@ export function boundsFromPoints(points: readonly IVector3[]): EcefBounds {
         max.z = Math.max(max.z, point.z);
     }
     const center = { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2 };
-    const radius = points.reduce(
-        (current, point) => Math.max(current, Math.hypot(point.x - center.x, point.y - center.y, point.z - center.z)),
-        0,
-    );
+    const radius = points.reduce((current, point) => Math.max(current, cartesian3.distance(point, center)), 0);
     return { boundingBox: { min, max }, boundingSphere: { center, radius } };
 }
 
@@ -119,7 +116,7 @@ export function boxesIntersect(left: IAxisAlignedBox, right: IAxisAlignedBox): b
 }
 
 export function sphereOutsidePlane(sphere: IBoundingSphere3, plane: { x: number; y: number; z: number; w: number }): boolean {
-    return plane.x * sphere.center.x + plane.y * sphere.center.y + plane.z * sphere.center.z + plane.w < -sphere.radius;
+    return cartesian3.dot(plane, sphere.center) + plane.w < -sphere.radius;
 }
 
 /**
@@ -141,24 +138,22 @@ export function isSphereBeyondHorizon(
     lowestHeight: number,
     heightRange?: readonly [number, number],
 ): boolean {
-    const centreDistance = vectorLength(sphere.center);
+    const centreDistance = cartesian3.length(sphere.center);
     if (sphere.radius >= centreDistance) return false;
-    const cameraDistance = vectorLength(cameraPosition);
+    const cameraDistance = cartesian3.length(cameraPosition);
     const lowest = heightRange ? bodyRadius + heightRange[0] : centreDistance - sphere.radius;
     const highest = heightRange ? bodyRadius + heightRange[1] : centreDistance + sphere.radius;
     const occluder = Math.min(bodyRadius + Math.min(0, lowestHeight), lowest);
     if (occluder <= 0 || cameraDistance <= occluder) return false;
-    const cosine =
-        (sphere.center.x * cameraPosition.x + sphere.center.y * cameraPosition.y + sphere.center.z * cameraPosition.z) /
-        (centreDistance * cameraDistance);
+    const cosine = cartesian3.dot(sphere.center, cameraPosition) / (centreDistance * cameraDistance);
     const angle = Math.acos(Math.max(-1, Math.min(1, cosine)));
     const extent = Math.asin(sphere.radius / centreDistance);
     return angle - extent > Math.acos(occluder / cameraDistance) + Math.acos(occluder / Math.max(occluder, highest));
 }
 
 export function isSphereBelowConservativeHorizon(sphere: IBoundingSphere3, cameraPosition: IVector3, occluderRadius: number): boolean {
-    const cameraDistance = vectorLength(cameraPosition);
+    const cameraDistance = cartesian3.length(cameraPosition);
     if (cameraDistance <= occluderRadius) return false;
-    const centreDotCamera = sphere.center.x * cameraPosition.x + sphere.center.y * cameraPosition.y + sphere.center.z * cameraPosition.z;
+    const centreDotCamera = cartesian3.dot(sphere.center, cameraPosition);
     return centreDotCamera + sphere.radius * cameraDistance < occluderRadius * occluderRadius;
 }

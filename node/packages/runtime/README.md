@@ -63,7 +63,7 @@ const spatial = new EcefSpatialMetric({
 });
 ```
 
-The geodesy package owns ellipsoids, geodetic to ECEF conversion and local ENU or NED frames. This runtime owns 3D Tiles transforms, bounding volumes, horizon and frustum culling, visibility, and screen-space error.
+The geodesy package owns ellipsoids, geodetic to ECEF conversion and local ENU or NED frames. `@spacexr/geometry` supplies the vector and 4x4 matrix arithmetic. This runtime owns 3D Tiles transforms, bounding volumes, horizon and frustum culling, visibility, and screen-space error.
 
 ## UTM extents
 

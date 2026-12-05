@@ -34,6 +34,14 @@ export type ContentLoadResult<TContentHandle> =
            * Evaluated again when the vertical scale changes, whose factor it includes.
            */
           tileHeightRange?: () => readonly [number, number];
+          /**
+           * The content stands in for the content of the tile, built from data already in memory, such as the deepest
+           * DEM tile loaded above it. The runtime presents it and refines through it like any ready content, so that a
+           * descent does not wait for each level. It reloads it, through the activation adapter with `refresh` set,
+           * only once the tile is a leaf of the cut, and keeps it presented until the reload is ready. A tile that
+           * refines again stops its reload.
+           */
+          provisional?: boolean;
       }
     | {
           kind: "external-tileset";

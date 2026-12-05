@@ -14,6 +14,7 @@
         "packages/runtime"
     ],
     "dependencies": {
+        "@spacexr/geometry": "file:../../geometry_ts",
         "@spacexr/tiles": "file:../../spacexr-tiling/packages/tiles"
     },
     "overrides": {

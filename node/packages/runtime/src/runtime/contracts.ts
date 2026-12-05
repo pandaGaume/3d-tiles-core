@@ -56,7 +56,7 @@ export type RuntimeTilePredicate<TSpatial, TContentHandle, TGlyphHandle> = (
     tile: IRuntimeTile<TSpatial, TContentHandle, TGlyphHandle>,
 ) => boolean;
 
-/** A selected tile displayed next to a tile two or more levels coarser, despite the quadtree balance. */
+/** A selected tile displayed next to a tile coarser than `maxLevelDifference` allows, despite the quadtree balance. */
 export interface IRuntimeQuadtreeImbalance<TSpatial, TContentHandle, TGlyphHandle> {
     /** The finer tile. */
     tile: IRuntimeTile<TSpatial, TContentHandle, TGlyphHandle>;
