@@ -244,6 +244,11 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
     private readonly quadtreeBalance: (IQuadtreeBalanceOptions & { maxLevelDifference: number }) | undefined;
     /** Keys of the tiles that must refine to keep the quadtree balanced in the current frame. */
     private balanceRefinements = new Set<string>();
+    /**
+     * Refinements the balance of the last published cut required, from which the next frame starts: a tile refined by the
+     * balance alone stays required from the first pass, instead of starting a coarsening delay that a later pass cancels.
+     */
+    private publishedBalanceRefinements = new Set<string>();
     /** Visible selected quadtree tiles of the last traversal, whose neighbours stay active. */
     private visibleTiles = new Set<string>();
     /** Tiles whose refinement waits in the current frame, because a neighbour cannot follow yet. */
@@ -571,13 +576,17 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
             // The quadtree balance starts from the screen-space error selection of this frame and repeats the
             // traversal until no further refinement is required, so that no frame presents an unbalanced cut.
             // A transition that would still unbalance the cut, because the neighbours it needs are not ready, waits.
-            this.balanceRefinements = new Set();
+            this.balanceRefinements = new Set(this.publishedBalanceRefinements);
             this.balanceHolds.clear();
+            // The working set is that of every pass: a load that one pass requests and a later one does not reach, under
+            // a held refinement, goes on instead of being cancelled at the end of each frame and queued again.
+            this.replacementFrontNodes.clear();
+            this.activeThisFrame.clear();
             for (let pass = 1; ; pass++) {
                 desired.clear();
                 requested.length = 0;
-                this.replacementFrontNodes.clear();
-                this.activeThisFrame.clear();
+                // Only the delays of the published pass may wake the runtime: an earlier pass may start one that it cancels.
+                this.nextCoarseningAt = undefined;
                 for (const node of this.nodes.values()) {
                     node.visible = false;
                     node.active = false;
@@ -588,6 +597,9 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
                 if (!this.holdUnbalancedRefinements(desired)) break;
             }
             this.updateVisibleTiles(desired);
+            this.publishedBalanceRefinements = this.quadtreeBalance
+                ? quadtreeBalanceRefinements(this.visibleQuadtreeLocations(desired), this.quadtreeBalance.maxLevelDifference)
+                : new Set();
         }
         await this.deactivatePipelineTilesOutsideWorkingSet();
 
@@ -1094,7 +1106,10 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
         priorityFloor = 0,
     ): boolean {
         this.updateActivity(node, camera);
-        if (!node.visible) {
+        // A child in the margin of the view is drawn as soon as the camera turns, before the next frame publishes its
+        // cut: the replacement waits for it as for a visible child, otherwise its place stays empty in the cut.
+        const inMargin = !node.visible && this.adapter.spatial.isInPeriphery?.(node.spatial, camera) === true;
+        if (!node.visible && !inMargin) {
             if (this.preloadSiblings || node.active) this.preloadSibling(node, camera, requested);
             return true;
         }
@@ -1244,20 +1259,26 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
      */
     private extendQuadtreeBalance(desired: ReadonlyMap<string, IRuntimeTile<TSpatial, TContentHandle, TGlyphHandle>>): boolean {
         if (!this.quadtreeBalance) return false;
-        const locations: IQuadtreeTileLocation[] = [];
-        for (const node of desired.values()) {
-            // A tile outside the view, even active, neither requires nor holds back what the camera sees.
-            if (!node.visible) continue;
-            const location = this.quadtreeLocation(node);
-            if (location) locations.push(location);
-        }
         let added = false;
-        for (const key of quadtreeBalanceRefinements(locations, this.quadtreeBalance.maxLevelDifference)) {
+        for (const key of quadtreeBalanceRefinements(this.visibleQuadtreeLocations(desired), this.quadtreeBalance.maxLevelDifference)) {
             if (this.balanceRefinements.has(key)) continue;
             this.balanceRefinements.add(key);
             added = true;
         }
         return added;
+    }
+
+    /** Visible selected quadtree tiles: a tile outside the view, even active, neither requires nor holds back what the camera sees. */
+    private visibleQuadtreeLocations(
+        desired: ReadonlyMap<string, IRuntimeTile<TSpatial, TContentHandle, TGlyphHandle>>,
+    ): IQuadtreeTileLocation[] {
+        const locations: IQuadtreeTileLocation[] = [];
+        for (const node of desired.values()) {
+            if (!node.visible) continue;
+            const location = this.quadtreeLocation(node);
+            if (location) locations.push(location);
+        }
+        return locations;
     }
 
     /** Visible selected quadtree tiles next to a visible selected tile coarser by more than `maxLevelDifference` levels. */
@@ -1425,6 +1446,8 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
                 depth: candidate.depth,
             });
             desired.set(candidate.id, candidate);
+            // Still presented, so still in the working set: its activation is neither cancelled nor started again.
+            this.activeThisFrame.add(candidate.id);
             for (const content of candidate.contents) content.lastTouchedFrame = this.frame;
             retained = true;
         }

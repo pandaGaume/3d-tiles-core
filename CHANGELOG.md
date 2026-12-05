@@ -21,6 +21,9 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ### Fixed
 
+- Holes in the margin of the view while the camera turns or moves: a refined tile of the active selection is replaced only once its children in the periphery are ready too, as its children in the view, instead of leaving their place empty until the next frame publishes its cut.
+- A frame every `coarseningDelayMilliseconds` at rest when the quadtree balance alone refines a tile: a frame starts from the balance of the last published cut, and only the delays of its published pass can wake the runtime.
+- Loads under a refinement the balance holds are no longer cancelled at the end of each frame and queued again: the working set of a frame is that of all its passes, and retained tiles stay in it.
 - Holes while the view moves on a balanced quadtree: a tile the balance must refine, whose children are not ready, kept any displayed descendant, even one covering a corner of it, and the rest stayed empty until the children loaded. It now keeps them only when they cover the visible part of the tile, and falls back to a ready tile otherwise, on every tiling. The `quadtreeBalance.fillGaps` option, which enabled this on the cube index only, is removed: it is how the balance works.
 - `TilePyramid.load`, `RasterPyramid.load` and `DemPyramid.tileHeights` take a signal: a request withdraws, and a load nobody else waits for is aborted down to its HTTP request, after `abortDelayMilliseconds` so that a tile coming back right away does not load twice.
 - A cancelled activation gives its load slot back at once, and its tile loads again when it returns, without a camera motion.

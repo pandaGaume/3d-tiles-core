@@ -156,7 +156,7 @@ describe("TileRuntime active tiles", () => {
         await runtime.dispose();
     });
 
-    it("does not bring a coarser tile into the view for an active tile that is not loaded", async () => {
+    it("keeps the coarser tile while an active child in the periphery loads, so that its place is never empty", async () => {
         const loads = new Map<string, () => void>();
         const tileset: ITileset = {
             asset: { version: "1.1" },
@@ -186,9 +186,12 @@ describe("TileRuntime active tiles", () => {
             await runtime.update({ place: "periphery", error: 100 });
             await new Promise((resolve) => setTimeout(resolve));
         }
-        expect(runtime.selectedTiles.map((node) => node.source.content?.uri)).toEqual(["centre.glb"]);
+        // Centre alone would leave the place of beside empty, on screen as soon as the camera turns.
+        expect(runtime.selectedTiles.map((node) => node.source.content?.uri)).toEqual(["root.glb"]);
         for (const finish of loads.values()) finish();
         await runtime.whenIdle();
+        await runtime.update({ place: "periphery", error: 100 });
+        expect(runtime.selectedTiles.map((node) => node.source.content?.uri).sort()).toEqual(["beside.glb", "centre.glb"]);
         await runtime.dispose();
     });
 });
