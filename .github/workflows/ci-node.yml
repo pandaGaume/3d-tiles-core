@@ -8,13 +8,10 @@ on:
       - "conformance/**"
       - ".github/workflows/ci-node.yml"
       - ".github/workflows/release-node.yml"
+  # Every pull request runs the checks: main requires "build (20.x)", and a pull request that
+  # skipped this workflow, on a path filter, could never be merged.
   pull_request:
     branches: [main]
-    paths:
-      - "node/**"
-      - "conformance/**"
-      - ".github/workflows/ci-node.yml"
-      - ".github/workflows/release-node.yml"
 
 defaults:
   run:

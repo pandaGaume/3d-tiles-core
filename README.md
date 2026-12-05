@@ -1,3 +1,8 @@
+[![npm core](https://img.shields.io/npm/v/@spacexr/3d-tiles-core?label=3d-tiles-core)](https://www.npmjs.com/package/@spacexr/3d-tiles-core)
+[![npm runtime](https://img.shields.io/npm/v/@spacexr/3d-tiles-runtime?label=3d-tiles-runtime)](https://www.npmjs.com/package/@spacexr/3d-tiles-runtime)
+[![CI](https://github.com/pandaGaume/3d-tiles-core/actions/workflows/ci-node.yml/badge.svg)](https://github.com/pandaGaume/3d-tiles-core/actions/workflows/ci-node.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
 # 3D Tiles Core
 
 Renderer-neutral contracts and the single SpaceXR 3D Tiles runtime, shared by terrain and 3D content.
