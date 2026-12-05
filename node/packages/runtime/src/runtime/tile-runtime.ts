@@ -150,13 +150,13 @@ export interface ITileRuntimeOptions<TCamera, TSpatial, TContentHandle, TGlyphHa
     preloadSiblings?: boolean;
     /**
      * Keeps the displayed tiles of implicit QUADTREE tilesets within one level
-     * of detail of their edge neighbours (2:1 balance). A tile that would be
-     * displayed two or more levels coarser than a neighbour is refined in the
-     * same frame, even when its screen-space error does not require it, and
-     * the loads it needs come first. While they load, the displayed finer
-     * tiles are kept, and a refinement that the neighbour cannot follow yet
-     * waits. Terrain grids can then
-     * connect every edge with junctions of one level.
+     * of detail of their edge neighbours (2:1 balance), or within
+     * `maxLevelDifference` levels. A tile that would be displayed further from
+     * a neighbour is refined in the same frame, even when its screen-space
+     * error does not require it, and the loads it needs come first. While they
+     * load, the displayed finer tiles are kept, and a refinement that the
+     * neighbour cannot follow yet waits. Terrain grids can then connect every
+     * edge with junctions of that many levels.
      *
      * Neighbours are found across implicit tilesets when the implicit resolver
      * provides `addressOf`; `wrapX` then also connects the antimeridian of a
@@ -188,6 +188,12 @@ export interface IQuadtreeBalanceOptions {
     wrapX?: boolean;
     /** How addresses from `IImplicitTileResolver.addressOf` connect, for example across configured local frames, in place of `wrapX`. */
     topology?: ITileTopology;
+    /**
+     * Largest difference of level allowed between edge neighbours. Defaults to 1, the 2:1 balance. A renderer whose
+     * junctions join tiles further apart, for example by moving the edge vertices of the fine tile onto the coarse edge,
+     * may allow 2 or more: the balance then refines fewer tiles.
+     */
+    maxLevelDifference?: number;
 }
 
 interface IContentCacheEntry<TSpatial, TContentHandle, TGlyphHandle> {
@@ -235,7 +241,7 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
     /** Priority asked in the current frame for each queued load, whose passes may ask several. */
     private readonly queuedPriorities = new Map<string, number>();
     private queuedPrioritiesFrame = -1;
-    private readonly quadtreeBalance: IQuadtreeBalanceOptions | undefined;
+    private readonly quadtreeBalance: (IQuadtreeBalanceOptions & { maxLevelDifference: number }) | undefined;
     /** Keys of the tiles that must refine to keep the quadtree balanced in the current frame. */
     private balanceRefinements = new Set<string>();
     /** Visible selected quadtree tiles of the last traversal, whose neighbours stay active. */
@@ -263,6 +269,8 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
     /** Latest invalidation of each stale content, and the failed reloads since. */
     private readonly staleContents = new Map<IRuntimeContent<TContentHandle>, { serial: number; failures: number }>();
     private readonly refreshes = new Map<IRuntimeContent<TContentHandle>, IContentRefresh<TContentHandle>>();
+    /** Ready contents reported as provisional: stale, and reloaded only while their tile is a leaf of the cut. */
+    private readonly provisionalContents = new Set<IRuntimeContent<TContentHandle>>();
     private invalidations = 0;
     private readonly refiningNodes = new Set<string>();
     private readonly replacementFrontNodes = new Set<string>();
@@ -316,12 +324,15 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
         this.coarseningDelayMilliseconds = Math.max(0, options.coarseningDelayMilliseconds ?? 300);
         this.clock = options.clock ?? (() => performance.now());
         this.frameTimes.set(0, this.clock());
+        const balance = typeof options.quadtreeBalance === "object" ? options.quadtreeBalance : {};
+        const maxLevelDifference = balance.maxLevelDifference ?? 1;
+        if (!Number.isInteger(maxLevelDifference) || maxLevelDifference < 1)
+            throw new RangeError("quadtreeBalance.maxLevelDifference must be an integer of at least 1.");
         this.quadtreeBalance = options.quadtreeBalance
             ? {
-                  wrapX: typeof options.quadtreeBalance === "object" && options.quadtreeBalance.wrapX === true,
-                  ...(typeof options.quadtreeBalance === "object" && options.quadtreeBalance.topology
-                      ? { topology: options.quadtreeBalance.topology }
-                      : {}),
+                  wrapX: balance.wrapX === true,
+                  maxLevelDifference,
+                  ...(balance.topology ? { topology: balance.topology } : {}),
               }
             : undefined;
         this.maxLoadAttempts = Math.max(1, Math.floor(options.maxLoadAttempts ?? 3));
@@ -502,6 +513,7 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
         for (const node of [...this.nodes.values()].sort((left, right) => right.depth - left.depth)) await this.disposeNodeContent(node);
         this.refreshes.clear();
         this.staleContents.clear();
+        this.provisionalContents.clear();
         this.nodes.clear();
         this.refiningNodes.clear();
         this.coarseningSince.clear();
@@ -665,8 +677,10 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
             // A known empty leaf, or a known empty tile under its threshold, is an empty part of the replacement, not missing coverage.
             if (!potential) return;
             this.selectBaseCoverage(node, camera, desired, requested);
+            this.requestRefresh(node, node.screenSpaceError, true);
             return;
         }
+        this.cancelProvisionalRefresh(node);
         if (node.refinementMode === TileRefinementMode.Add) {
             if (this.isNodePresentationReady(node)) this.selectBaseTile(node, desired, requested);
             for (const child of node.children) this.visitBase(child, camera, desired, requested);
@@ -863,7 +877,10 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
             }
             for (const node of undisplayable) this.keepDisplayedInPlaceOf(node, displayed, camera, desired, requested);
         }
-        const requirements = quadtreeBalanceRefinements(support.map(({ location }) => location));
+        const requirements = quadtreeBalanceRefinements(
+            support.map(({ location }) => location),
+            this.quadtreeBalance.maxLevelDifference,
+        );
         if (requirements.size !== this.balanceRefinements.size || [...requirements].some((key) => !this.balanceRefinements.has(key)))
             this.requestFrame();
         this.balanceRefinements = requirements;
@@ -910,6 +927,7 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
                 return front;
             },
             blocked,
+            this.quadtreeBalance?.maxLevelDifference,
         );
     }
 
@@ -1028,8 +1046,10 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
                 if (this.selectReadyCoverageAncestor(node.parent, desired, requested)) return;
             }
             this.selectNode(node, desired, requested);
+            this.requestRefresh(node, this.loadPriority(node), true);
             return;
         }
+        this.cancelProvisionalRefresh(node);
 
         if (node.refinementMode === TileRefinementMode.Add) {
             this.selectNode(node, desired, requested);
@@ -1232,7 +1252,7 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
             if (location) locations.push(location);
         }
         let added = false;
-        for (const key of quadtreeBalanceRefinements(locations)) {
+        for (const key of quadtreeBalanceRefinements(locations, this.quadtreeBalance.maxLevelDifference)) {
             if (this.balanceRefinements.has(key)) continue;
             this.balanceRefinements.add(key);
             added = true;
@@ -1240,7 +1260,7 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
         return added;
     }
 
-    /** Visible selected quadtree tiles next to a visible selected tile two or more levels coarser. */
+    /** Visible selected quadtree tiles next to a visible selected tile coarser by more than `maxLevelDifference` levels. */
     private findImbalances(
         desired: ReadonlyMap<string, IRuntimeTile<TSpatial, TContentHandle, TGlyphHandle>>,
     ): IQuadtreeImbalance<IRuntimeTile<TSpatial, TContentHandle, TGlyphHandle>>[] {
@@ -1250,14 +1270,14 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
             const location = this.quadtreeLocation(node);
             if (location) displayed.push({ location, value: node });
         }
-        return quadtreeImbalances(displayed);
+        return quadtreeImbalances(displayed, this.quadtreeBalance?.maxLevelDifference);
     }
 
     /**
-     * Holds the refinement that brought a tile next to a neighbour two or more
-     * levels coarser, when that neighbour cannot refine yet. An ancestor of the
-     * fine tile stays displayed instead: the one a level above the neighbour,
-     * or else the one at the neighbour's level, whichever is ready first. The
+     * Holds the refinement that brought a tile next to a neighbour coarser by
+     * more than `maxLevelDifference` levels, when that neighbour cannot refine
+     * yet. An ancestor of the fine tile stays displayed instead: the finest one
+     * within `maxLevelDifference` levels of the neighbour that is ready. The
      * refinement resumes once the neighbour's children load.
      *
      * Only new refinements are held. A refinement already displayed at the
@@ -1281,7 +1301,7 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
             for (let ancestor = fine.parent; ancestor; ancestor = ancestor.parent) {
                 const lod = this.quadtreeLocation(ancestor)?.address.lod;
                 if (lod === undefined || lod < coarseLod) break;
-                if (lod > coarseLod + 1 || !this.isNodePresentationReady(ancestor)) continue;
+                if (lod > coarseLod + this.quadtreeBalance.maxLevelDifference || !this.isNodePresentationReady(ancestor)) continue;
                 if (refinedAtFrameStart.has(ancestor.id)) break;
                 if (!this.balanceHolds.has(ancestor.id)) {
                     this.balanceHolds.add(ancestor.id);
@@ -1664,10 +1684,14 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
         return `refresh:${node.id}`;
     }
 
-    /** Reloads the stale ready contents of a tile of the working set, one reload of a tile at a time. */
-    private requestRefresh(node: IRuntimeTile<TSpatial, TContentHandle, TGlyphHandle>, priority: number): void {
+    /**
+     * Reloads the stale ready contents of a tile of the working set, one reload of a tile at a time. Provisional
+     * contents reload only for a leaf of the cut: a tile the descent goes through never loads its own content.
+     */
+    private requestRefresh(node: IRuntimeTile<TSpatial, TContentHandle, TGlyphHandle>, priority: number, leaf = false): void {
         const stale = node.contents.filter(
-            (content): content is ReadyContent<TContentHandle> => content.stale && content.ready && !this.refreshes.has(content),
+            (content): content is ReadyContent<TContentHandle> =>
+                content.stale && content.ready && !this.refreshes.has(content) && (leaf || !this.provisionalContents.has(content)),
         );
         if (stale.length === 0) return;
         const records = stale.map((content) => ({ content, refresh: { serial: this.staleContents.get(content)?.serial ?? 0 } }));
@@ -1677,6 +1701,15 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
             this.refreshTile(node, records, priority, signal),
         );
         if (!added) for (const { content } of records) this.refreshes.delete(content);
+    }
+
+    /** Stops the reload of the provisional contents of a tile that refines again: its children replace it. */
+    private cancelProvisionalRefresh(node: IRuntimeTile<TSpatial, TContentHandle, TGlyphHandle>): void {
+        const pending = node.contents.some((content) => {
+            const refresh = this.refreshes.get(content);
+            return this.provisionalContents.has(content) && refresh !== undefined && refresh.result === undefined;
+        });
+        if (pending) this.cancelRefresh(node);
     }
 
     /** Stops the reloads of a tile leaving the working set; the results already reported are still swapped in. */
@@ -2002,6 +2035,11 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
                 this.refineTileBoundingVolume(node, typeof measured === "function" ? measured : () => measured);
             }
             this.refreshImplicitChildBounds(node);
+            if (result.provisional) {
+                this.provisionalContents.add(content);
+                content.stale = true;
+                if (!this.staleContents.has(content)) this.staleContents.set(content, { serial: this.invalidations, failures: 0 });
+            } else this.provisionalContents.delete(content);
             return;
         }
         if (result.kind === "external-tileset") {
@@ -3204,6 +3242,7 @@ export class TileRuntime<TCamera, TSpatial, TContentHandle = unknown, TGlyphHand
         const refresh = this.refreshes.get(content);
         this.refreshes.delete(content);
         this.staleContents.delete(content);
+        this.provisionalContents.delete(content);
         content.stale = false;
         if (refresh?.result?.kind === "renderable" && refresh.result.handle !== content.handle) {
             await this.releaseHandle(node, content, refresh.result.handle);

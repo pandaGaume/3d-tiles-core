@@ -1,17 +1,11 @@
 import type { GeodeticSystem } from "@spacexr/geodesy";
+import type { ICartesian3 } from "@spacexr/geometry";
 
 import type { IUtmPlacement, IUtmPlacementOptions } from "./utm-types";
 import type { IVerticalPlacement } from "./vertical-scale";
 
-/** Mutable three-dimensional vector. ECEF values are expressed in metres. */
-export interface IVector3 {
-    /** X component. */
-    x: number;
-    /** Y component. */
-    y: number;
-    /** Z component. */
-    z: number;
-}
+/** Mutable three-dimensional vector, the `ICartesian3` of `@spacexr/geometry`. ECEF values are expressed in metres. */
+export type IVector3 = ICartesian3;
 
 /** Plane equation `ax + by + cz + d = 0`. */
 export interface IPlane {

@@ -1,4 +1,5 @@
 import type { GeodeticSystem } from "@spacexr/geodesy";
+import { cartesian3, matrix4 } from "@spacexr/geometry";
 import type { ReferenceSurface } from "@spacexr/tiles";
 
 import type { IEcefSpatialState, IVector3 } from "./ecef-types";
@@ -52,10 +53,7 @@ export interface IVerticalFrame {
 export function radialVerticalFrame(reference: Pick<ReferenceSurface, "height">): IVerticalFrame {
     return {
         height: (point) => reference.height(point),
-        up: (point) => {
-            const length = Math.hypot(point.x, point.y, point.z) || 1;
-            return { x: point.x / length, y: point.y / length, z: point.z / length };
-        },
+        up: (point) => cartesian3.normalize(point),
     };
 }
 
@@ -86,8 +84,7 @@ export function verticalDisplacement(anchor: Readonly<IVector3> | undefined, pla
     // The centre of the body has no height: a volume around it does not move, it only grows.
     if (factor === 0 || !anchor || (anchor.x === 0 && anchor.y === 0 && anchor.z === 0)) return { x: 0, y: 0, z: 0 };
     const distance = placement.frame.height(anchor) * factor;
-    const up = placement.frame.up(anchor);
-    return { x: up.x * distance, y: up.y * distance, z: up.z * distance };
+    return cartesian3.scale(placement.frame.up(anchor), distance);
 }
 
 /**
@@ -104,17 +101,17 @@ export function placeVertically<TState extends IEcefSpatialState>(
     placement: IVerticalPlacement,
     parent?: Readonly<IEcefSpatialState>,
 ): TState {
-    const [x, y, z] = [state.worldTransform[12]!, state.worldTransform[13]!, state.worldTransform[14]!];
-    const object = parent?.verticalObject ?? (x !== 0 || y !== 0 || z !== 0 ? { x, y, z } : undefined);
+    const origin = matrix4.translation(state.worldTransform);
+    const object = parent?.verticalObject ?? (cartesian3.length(origin) > 0 ? origin : undefined);
     const sphere = state.boundingSphere;
-    const anchor = object ?? (sphere && { x: sphere.center.x, y: sphere.center.y, z: sphere.center.z });
+    const anchor = object ?? (sphere && cartesian3.copy(sphere.center));
     const placed: TState = { ...state, ...(object ? { verticalObject: object } : {}), ...(anchor ? { verticalAnchor: anchor } : {}) };
     const factor = placement.scale.value - 1;
     if (factor === 0 || !sphere) return placed;
     const moved = verticalDisplacement(anchor, placement);
     const margin = object ? 0 : sphere.radius * Math.abs(factor);
     placed.boundingSphere = {
-        center: { x: sphere.center.x + moved.x, y: sphere.center.y + moved.y, z: sphere.center.z + moved.z },
+        center: cartesian3.add(sphere.center, moved),
         radius: sphere.radius + margin,
     };
     if (state.boundingBox) {

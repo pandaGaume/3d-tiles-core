@@ -1,3 +1,5 @@
+import { cartesian3 } from "@spacexr/geometry";
+
 import type { IEcefCameraFrame, IVector3 } from "./ecef-types";
 import type { IVerticalFrame } from "./vertical-scale";
 
@@ -66,13 +68,11 @@ export interface IViewMetrics {
 
 const DEGREES = 180 / Math.PI;
 
-function dot(a: Readonly<IVector3>, b: Readonly<IVector3>): number {
-    return a.x * b.x + a.y * b.y + a.z * b.z;
-}
+const { cross, dot } = cartesian3;
 
+/** Unit vector of the same direction, undefined for a vector without length. */
 function normalized(vector: Readonly<IVector3>): IVector3 | undefined {
-    const length = Math.hypot(vector.x, vector.y, vector.z);
-    return length > 0 ? { x: vector.x / length, y: vector.y / length, z: vector.z / length } : undefined;
+    return cartesian3.length(vector) > 0 ? cartesian3.normalize(vector) : undefined;
 }
 
 /** Distance along a unit ray from `origin` to the near side of a sphere centred on the body, if the ray meets it. */
@@ -114,7 +114,7 @@ export function describeView(camera: Readonly<IEcefCameraFrame>, options: Readon
     const north = normalized({ x: -up.z * up.x, y: -up.z * up.y, z: 1 - up.z * up.z }) ?? normalized({ x: -Math.sign(up.z), y: 0, z: 0 });
     const level = normalized({ x: forward.x - vertical * up.x, y: forward.y - vertical * up.y, z: forward.z - vertical * up.z });
     if (north && level) {
-        const east = { x: north.y * up.z - north.z * up.y, y: north.z * up.x - north.x * up.z, z: north.x * up.y - north.y * up.x };
+        const east = cross(north, up);
         const heading = Math.atan2(dot(level, east), dot(level, north)) * DEGREES;
         metrics.heading = heading < 0 ? heading + 360 : heading;
     }
@@ -122,7 +122,7 @@ export function describeView(camera: Readonly<IEcefCameraFrame>, options: Readon
     // The point of the ground below the camera, or of the reference surface without the ground height.
     const drop = metrics.altitude ?? height;
     const below = { x: position.x - drop * up.x, y: position.y - drop * up.y, z: position.z - drop * up.z };
-    const distance = options.targetDistance ?? raySphereDistance(position, forward, Math.hypot(below.x, below.y, below.z));
+    const distance = options.targetDistance ?? raySphereDistance(position, forward, cartesian3.length(below));
     if (distance !== undefined && Number.isFinite(distance) && distance > 0) {
         metrics.targetDistance = distance;
         const perPixel = metresPerPixel(camera, distance, options.fallback);

@@ -52,7 +52,7 @@ export function quadtreeTouches(location: IQuadtreeTileLocation, tiles: Readonly
     return false;
 }
 
-/** A displayed tile next to a displayed tile two or more levels coarser. */
+/** A displayed tile next to a displayed tile more levels coarser than allowed. */
 export interface IQuadtreeImbalance<T> {
     fine: T;
     /** Level of the coarser neighbour. */
@@ -60,11 +60,16 @@ export interface IQuadtreeImbalance<T> {
 }
 
 /**
- * Pairs of displayed tiles sharing an edge whose levels differ by two or more, reported from the finer tile.
+ * Pairs of displayed tiles sharing an edge whose levels differ by more than `maxLevelDifference`, reported from the
+ * finer tile.
  *
  * @param displayed - Displayed tiles with their location and a value returned in the result.
+ * @param maxLevelDifference - Largest difference allowed between edge neighbours. Defaults to 1, the 2:1 balance.
  */
-export function quadtreeImbalances<T>(displayed: Iterable<{ location: IQuadtreeTileLocation; value: T }>): IQuadtreeImbalance<T>[] {
+export function quadtreeImbalances<T>(
+    displayed: Iterable<{ location: IQuadtreeTileLocation; value: T }>,
+    maxLevelDifference = 1,
+): IQuadtreeImbalance<T>[] {
     const entries = [...displayed];
     const keys = new Set(entries.map(({ location }) => quadtreeTileKey(location.namespace, location.address)));
     const imbalances: IQuadtreeImbalance<T>[] = [];
@@ -74,7 +79,7 @@ export function quadtreeImbalances<T>(displayed: Iterable<{ location: IQuadtreeT
         for (const edge of TILE_EDGE_NEIGHBORS) {
             const neighbor = edgeNeighbor(location, edge);
             if (!neighbor) continue;
-            for (let levels = 2; levels <= neighbor.lod; levels++) {
+            for (let levels = maxLevelDifference + 1; levels <= neighbor.lod; levels++) {
                 const ancestor = ancestorTileAddress(neighbor, levels);
                 if (!keys.has(quadtreeTileKey(namespace, ancestor))) continue;
                 coarseLod = Math.min(coarseLod ?? ancestor.lod, ancestor.lod);
@@ -87,22 +92,23 @@ export function quadtreeImbalances<T>(displayed: Iterable<{ location: IQuadtreeT
 }
 
 /**
- * Tiles that must refine so that every displayed tile has its edge neighbours within one level of detail (2:1
- * balance). For each displayed tile of level `L` and each edge neighbour at level `L`, every ancestor of that
- * neighbour at level `L - 2` or coarser must refine: such an ancestor would otherwise be displayed next to the tile,
- * two or more levels apart. Diagonal neighbours do not matter, because tile corners exist at every level.
+ * Tiles that must refine so that every displayed tile has its edge neighbours within `maxLevelDifference` levels of
+ * detail: one by default, the 2:1 balance. For each displayed tile of level `L` and each edge neighbour at level `L`,
+ * every ancestor of that neighbour at level `L - maxLevelDifference - 1` or coarser must refine: such an ancestor would
+ * otherwise be displayed next to the tile, too many levels apart. Diagonal neighbours do not matter, because tile
+ * corners exist at every level.
  *
  * @returns Keys built with {@link quadtreeTileKey}.
  */
-export function quadtreeBalanceRefinements(displayed: Iterable<IQuadtreeTileLocation>): Set<string> {
+export function quadtreeBalanceRefinements(displayed: Iterable<IQuadtreeTileLocation>, maxLevelDifference = 1): Set<string> {
     const refinements = new Set<string>();
     for (const location of displayed) {
         const { namespace, address } = location;
-        if (address.lod < 2) continue;
+        if (address.lod <= maxLevelDifference) continue;
         for (const edge of TILE_EDGE_NEIGHBORS) {
             const neighbor = edgeNeighbor(location, edge);
             if (!neighbor) continue;
-            for (let levels = 2; levels <= neighbor.lod; levels++) {
+            for (let levels = maxLevelDifference + 1; levels <= neighbor.lod; levels++) {
                 const key = quadtreeTileKey(namespace, ancestorTileAddress(neighbor, levels));
                 // Coarser ancestors were added together with this one by an earlier tile.
                 if (refinements.has(key)) break;
@@ -124,13 +130,16 @@ export interface IQuadtreeCutTile<T> {
  * Each successful split strictly increases depth; only its front and the fine leaf return to the local queue.
  * A cold front is requested once, and makes the whole transaction inadmissible without publishing a partial cut.
  *
- * @param blocked - Receives, for each edge a cold front leaves two levels apart or more, the tiles of `displayed`
- * that led to it: the coarse tile, or the one it was split from, and the fine tile with every tile split for it.
+ * @param blocked - Receives, for each edge a cold front leaves more than `maxLevelDifference` levels apart, the tiles
+ * of `displayed` that led to it: the coarse tile, or the one it was split from, and the fine tile with every tile split
+ * for it.
+ * @param maxLevelDifference - Largest difference allowed between edge neighbours. Defaults to 1, the 2:1 balance.
  */
 export function refineQuadtreeCut<T>(
     displayed: Iterable<IQuadtreeCutTile<T>>,
     refine: (coarse: IQuadtreeCutTile<T>) => readonly IQuadtreeCutTile<T>[] | undefined,
     blocked?: (involved: readonly IQuadtreeCutTile<T>[]) => void,
+    maxLevelDifference = 1,
 ): IQuadtreeCutTile<T>[] | undefined {
     const leaves = new Map<string, IQuadtreeCutTile<T>>();
     const queue: IQuadtreeCutTile<T>[] = [];
@@ -161,7 +170,7 @@ export function refineQuadtreeCut<T>(
             const neighbor = edgeNeighbor(fine.location, edge);
             if (!neighbor) continue;
             const other = covering(fine.location.namespace, neighbor);
-            if (other && other.location.address.lod < fine.location.address.lod - 1) {
+            if (other && other.location.address.lod < fine.location.address.lod - maxLevelDifference) {
                 coarse = other;
                 break;
             }

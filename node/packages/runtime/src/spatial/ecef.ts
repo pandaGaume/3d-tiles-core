@@ -1,5 +1,6 @@
 import { getUtmBoundingVolume } from "@spacexr/3d-tiles-core";
 import type { GeodeticSystem } from "@spacexr/geodesy";
+import { cartesian3, matrix4 } from "@spacexr/geometry";
 
 import type { IScreenSpaceErrorContext, ISpatialDerivationContext, ISpatialMetric } from "../ports/spatial";
 import {
@@ -12,7 +13,6 @@ import {
     sphereOutsidePlane,
 } from "./bounding-volumes";
 import type { IEcefCameraFrame, IEcefSpatialMetricOptions, IEcefSpatialState } from "./ecef-types";
-import { matrixOf, maximumScale, multiplyTransforms, vectorLength } from "./matrix";
 import { boundsFromUtm } from "./utm-bounds";
 import type { IUtmPlacementOptions } from "./utm-types";
 import { placeVertically, type IVerticalPlacement } from "./vertical-scale";
@@ -101,9 +101,10 @@ export class EcefSpatialMetric implements ISpatialMetric<IEcefCameraFrame, IEcef
     }
 
     private deriveUnscaled(context: ISpatialDerivationContext<IEcefSpatialState>): IEcefSpatialState {
-        const localTransform = matrixOf(context.tile.transform);
-        const worldTransform = context.parent ? multiplyTransforms(context.parent.worldTransform, localTransform) : localTransform;
-        const scale = maximumScale(worldTransform);
+        const worldTransform = matrix4.create();
+        matrix4.from(context.tile.transform, worldTransform);
+        if (context.parent) matrix4.multiply(context.parent.worldTransform, worldTransform, worldTransform);
+        const scale = matrix4.maximumScale(worldTransform);
         const volume = context.tile.boundingVolume;
         const utm = getUtmBoundingVolume(volume);
         const utmBounds = utm ? boundsFromUtm(utm, this.system, this.utmOptions) : undefined;
@@ -186,15 +187,8 @@ export class EcefSpatialMetric implements ISpatialMetric<IEcefCameraFrame, IEcef
         const camera = context.camera;
         const sphere = context.spatial.boundingSphere;
         const distance = sphere
-            ? Math.max(
-                  vectorLength({
-                      x: camera.position.x - sphere.center.x,
-                      y: camera.position.y - sphere.center.y,
-                      z: camera.position.z - sphere.center.z,
-                  }) - sphere.radius,
-                  Number.EPSILON,
-              )
-            : Math.max(vectorLength(camera.position), Number.EPSILON);
+            ? Math.max(cartesian3.distance(camera.position, sphere.center) - sphere.radius, Number.EPSILON)
+            : Math.max(cartesian3.length(camera.position), Number.EPSILON);
         const perPixel = metresPerPixel(camera, distance, this.projectionFallback);
         if (!(perPixel > 0)) return Number.POSITIVE_INFINITY;
         return context.spatial.geometricError / perPixel;

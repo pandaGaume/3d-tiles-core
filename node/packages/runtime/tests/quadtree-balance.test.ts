@@ -2,7 +2,7 @@ import { GeodeticSystem as FixtureGeodeticSystem } from "@spacexr/geodesy";
 import { describe, expect, it } from "vitest";
 const FIXTURE_SYSTEM = FixtureGeodeticSystem.WGS84;
 
-import type { IContentLoadContext, IRuntimeAdapter, ISpatialDerivationContext, ISpatialMetric } from "../src";
+import type { IContentLoadContext, IQuadtreeBalanceOptions, IRuntimeAdapter, ISpatialDerivationContext, ISpatialMetric } from "../src";
 import { DenseImplicitSubtreeLoader, TileRuntime, quadtreeBalanceRefinements, quadtreeImbalances } from "../src";
 import { createQuadtreeSource } from "./fixtures/quadtree-source";
 
@@ -25,6 +25,16 @@ describe("quadtreeBalanceRefinements", () => {
 
         expect(quadtreeBalanceRefinements([corner]).has("1/1/0")).toBe(false);
         expect(quadtreeBalanceRefinements([{ ...corner, wrapX: true }]).has("1/1/0")).toBe(true);
+    });
+
+    it("refines only the ancestors further than the allowed level difference", () => {
+        const refinements = quadtreeBalanceRefinements([{ namespace: "", address: { lod: 4, x: 7, y: 3 }, wrapX: false }], 2);
+
+        // East neighbour 4/8/3: its ancestors at levels 1 and 0; 2/2/0, two levels coarser, may stay displayed.
+        expect(refinements.has("2/2/0")).toBe(false);
+        expect(refinements.has("1/1/0")).toBe(true);
+        expect(refinements.has("0/0/0")).toBe(true);
+        expect(quadtreeBalanceRefinements([{ namespace: "", address: { lod: 2, x: 1, y: 1 }, wrapX: false }], 2).size).toBe(0);
     });
 
     it("keeps namespaces apart", () => {
@@ -84,7 +94,7 @@ function largestEdgeJump(tiles: ReadonlyArray<{ lod: number; x: number; y: numbe
 
 /** Runtime focusing just west of the prime meridian, so that the deepest tiles touch the eastern half of the map. */
 function createScenario(
-    quadtreeBalance: boolean,
+    quadtreeBalance: boolean | IQuadtreeBalanceOptions,
     delayed?: (address: { lod: number; x: number; y: number }) => Promise<void> | undefined,
     preloadSiblings = false,
     coarseningDelayMilliseconds = 0,
@@ -127,13 +137,14 @@ function createScenario(
     return { runtime, camera, selected };
 }
 
-async function selectedLevels(quadtreeBalance: boolean) {
+async function selectedLevels(quadtreeBalance: boolean | IQuadtreeBalanceOptions) {
     const { runtime, camera, selected } = createScenario(quadtreeBalance);
     await runtime.update(camera);
     await runtime.whenIdle();
+    const result = await runtime.update(camera);
     const tiles = selected();
     await runtime.dispose();
-    return { levels: tiles.map((tile) => tile.lod), largestJump: largestEdgeJump(tiles) };
+    return { levels: tiles.map((tile) => tile.lod), largestJump: largestEdgeJump(tiles), unbalanced: result.unbalanced.length };
 }
 
 describe("TileRuntime quadtree balance", () => {
@@ -149,6 +160,21 @@ describe("TileRuntime quadtree balance", () => {
 
         expect(Math.max(...levels)).toBe(3);
         expect(largestJump).toBe(1);
+    });
+
+    it("leaves a jump of two levels when the junctions allow it, refining fewer tiles", async () => {
+        const one = await selectedLevels(true);
+        const two = await selectedLevels({ maxLevelDifference: 2 });
+
+        expect(Math.max(...two.levels)).toBe(3);
+        expect(two.largestJump).toBe(2);
+        expect(two.unbalanced).toBe(0);
+        expect(two.levels.length).toBeLessThan(one.levels.length);
+    });
+
+    it("rejects a level difference below one", () => {
+        expect(() => createScenario({ maxLevelDifference: 0 })).toThrow(RangeError);
+        expect(() => createScenario({ maxLevelDifference: 1.5 })).toThrow(RangeError);
     });
 
     it("holds a refinement that a neighbour cannot follow until the neighbour is ready", async () => {
@@ -344,5 +370,20 @@ describe("quadtreeImbalances", () => {
         ]);
 
         expect(imbalances).toEqual([{ fine: "fine", coarseLod: 1 }]);
+    });
+
+    it("allows the configured level difference", () => {
+        const location = (lod: number, x: number, y: number) => ({ namespace: "", address: { lod, x, y }, wrapX: false });
+        const twoLevels = [
+            { location: location(3, 3, 1), value: "fine" },
+            { location: location(1, 1, 0), value: "coarse" },
+        ];
+        const threeLevels = [
+            { location: location(4, 7, 3), value: "fine" },
+            { location: location(1, 1, 0), value: "coarse" },
+        ];
+
+        expect(quadtreeImbalances(twoLevels, 2)).toEqual([]);
+        expect(quadtreeImbalances(threeLevels, 2)).toEqual([{ fine: "fine", coarseLod: 1 }]);
     });
 });

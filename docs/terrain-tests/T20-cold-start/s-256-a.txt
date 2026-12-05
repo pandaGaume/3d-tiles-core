@@ -1,0 +1,99 @@
+# http://localhost:5177/?dataset=http://127.0.0.1:8899/cube/mars/datasets/mars/global-0baf76880ef90d80ea3c/&lat=18.488057&lon=77.403449&pitch=65&imagery=none&radius=1500&grid=256
+Mars dataset, DEM LOD 0..14, cube index, LOD 0..14 | WebGL, GLSL
+Tiles 105/199 selected | 198 ready | 198/1024 cached | 199/4096 nodes | 0 pending | 0 unbalanced
+config: strategy active, SSE 10, cells 256, concurrency 12, balance true, preloadSiblings true, periphery true, viewport 1184x765
+
+## A. Timeline (seconds since navigation)
+dataset descriptor received        0.77
+runtime created, frame 1 done      0.84
+first terrain tile displayed       2.78
+first tile of deepest LOD 14      44.62
+final cut, visible tiles: 50 %    29.72
+final cut, visible tiles: 90 %    44.29
+final cut, visible tiles: 100 %   44.62
+final cut, all tiles: 100 %       44.68
+last change of the selection      44.68
+last load settled                 44.71
+last runtime frame               149.94
+=> cold start of the view, runtime created to final visible cut: 43.78 s
+
+## B. Levels (seconds since navigation; "final" = in the cut at rest)
+LOD  seen  req  ready  shown final vis | first req  first ready  first shown  last first-shown | load median  p90
+  0     6    6      6      4     1   1 |   0.85   2.68         2.78         2.79           |   1894 ms  1914 ms
+  1    20   20     20     12     8   0 |   2.77   4.54         4.54        15.97           |   3130 ms  3900 ms
+  2    20   20     11      8     0   0 |   3.17   7.98         7.99         9.99           |   3377 ms  3519 ms
+  3    16   16     12     12     5   1 |   9.87  12.07        13.15        20.67           |   3456 ms  3868 ms
+  4    16   16     16     14     8   3 |  13.35  16.62        16.63        20.95           |   3195 ms  3739 ms
+  5    20   20     20     16     9   8 |  16.63  17.29        17.30        29.72           |      0 ms     2 ms
+  6    24   24     24     21    10   5 |  17.30  18.59        18.84        29.72           |      1 ms  1770 ms
+  7    20   20     18     16    10   8 |  22.43  22.43        24.19        29.72           |      1 ms  1820 ms
+  8    16   16     16     16     7   5 |  24.20  24.20        25.92        29.72           |   1653 ms  3279 ms
+  9    16   16     16     15     9   6 |  25.92  28.99        29.00        34.46           |   2980 ms  3226 ms
+ 10    16   16     12     11     8   5 |  29.00  32.06        32.17        37.86           |   2949 ms  3304 ms
+ 11    16   16     12     11     6   4 |  33.62  35.16        36.41        41.58           |   1952 ms  2600 ms
+ 12    16   16     16     16     9   5 |  36.41  39.24        36.41        43.33           |   2436 ms  2906 ms
+ 13    12   12     12     12    11   6 |  39.25  42.08        42.13        44.29           |   2230 ms  2492 ms
+ 14     4    4      4      4     4   2 |  42.13  42.52        44.62        44.68           |   2243 ms  2270 ms
+
+## C. Terrain tiles requested: 238, loaded: 215
+   27  loaded, never displayed
+   83  displayed then replaced
+   59  final cut, visible
+   46  final cut, outside the view
+   23  requested, never loaded
+
+by what the tile was when first requested:
+  112  outside the view: neighbour of a visible tile  ->  35 displayed then replaced, 19 requested, never loaded, 21 loaded, never displayed, 37 final cut, outside the view
+   80  in view, required by the balance at some point  ->  1 loaded, never displayed, 23 displayed then replaced, 56 final cut, visible
+   25  in view  ->  2 loaded, never displayed, 20 displayed then replaced, 3 final cut, visible
+   16  outside the view: sibling preload  ->  5 displayed then replaced, 4 final cut, outside the view, 3 loaded, never displayed, 4 requested, never loaded
+    5  outside the view: periphery and neighbour  ->  5 final cut, outside the view
+
+tiles requested at least once at the balance priority: 80
+
+## D. Scheduler (12 slots)
+activations queued 6150, completed 250, aborted while running 2381, cancelled before starting 3519; subtree loads 48
+wait in the queue: median 1 ms, p90 2 ms, max 10178 ms, sum 184.4 s
+time in a slot:    median 1957 ms, p90 3393 ms, max 3977 ms, sum 435.6 s
+between runtime creation and the final visible cut (43.8 s): mean slots in use 10.7, all slots busy 69 % of the time, some slot busy 100 %, nothing queued or running 0 %, mean queue 5.8, peak queue 22
+render frames per second in that window: 109.2
+
+## E. Network (tile requests only)
+requests 193, completed 168, failed or cancelled 25, URLs requested twice or more 11, bytes 28.7 MiB, protocols http/1.1, from disk cache 0
+request duration: median 2801 ms, p90 3469 ms, max 3973 ms, sum 456.9 s
+time to first byte: median 1778 ms, p90 2187 ms
+median tile 180 KiB, largest 211 KiB
+requests in flight: peak 14, mean while any is in flight 10.4, time with at least one in flight 43.9 s
+statuses: {"200":168,"net::ERR_ABORTED":25}
+browser side wait before the request is sent (queueing, connection): median 1422 ms, p90 1855 ms, max 2446 ms
+DEM tiles fetched per DEM level: L0:6 L1:20 L2:11 L3:12 L4:16 L5:2 L6:6 L7:8 L8:12 L9:16 L10:13 L11:13 L12:16 L13:12 L14:5
+
+## F. Runtime frames between runtime creation and the final visible cut
+frames 739 (16.9 per second); in total for the run 1085
+frame duration: median 2 ms, p90 3 ms, max 6 ms, sum 1.27 s (3 % of the window)
+  of which traversal and balance passes 1.01 s, activation and presentation 0.14 s, cache sweep 0.06 s, imbalance report, events and statistics 0.05 s
+traversal passes per frame: median 3, p90 3, max 6, total 1770
+frames that requested nothing 735; frames with an unbalanced edge 0, worst 0 edges; frames holding a refinement 438
+nodes at the end 199; balance marks, peak 44
+
+## G. Path to the deepest tile displayed last: face 1, 14/5899/4752
+LOD   requested   queue  slot(load)   ready   displayed | wait after the parent was ready | first request made as
+  0     0.85        0     1838      2.69     2.78    |      n/a ms                     | in view
+  1     2.77        0     2406      5.18     5.23    |       85 ms                     | in view
+  2     5.23     1072     3377      9.68     9.87    |       50 ms                     | in view
+  3     9.87       99     3175     13.15    13.15    |      193 ms                     | in view
+  4    13.35       73     3195     16.62    16.63    |      208 ms                     | in view
+  5    16.63      320     3209     20.16    20.55    |        7 ms                     | in view
+  6    20.55        2     1770     22.32    22.43    |      389 ms                     | in view
+  7    22.43        0     1777     24.21    24.21    |      113 ms                     | in view
+  8    24.22        0     3203     27.42    27.43    |       16 ms                     | in view
+  9    27.43        1     2980     30.41    30.41    |        3 ms                     | in view
+ 10    30.41      183     3019     33.61    34.46    |        3 ms                     | in view
+ 11    33.62        1     1952     36.41    36.41    |        9 ms                     | in view
+ 12    36.43       40     2764     39.24    39.25    |       23 ms                     | in view
+ 13    39.25      393     2439     42.08    42.13    |       10 ms                     | in view, required by the balance at some point
+ 14    42.13      219     2270     44.62    44.62    |       49 ms                     | in view
+runtime created to this tile displayed: 43.78 s = before the first request 10 ms + waiting in the queue 2401 ms + loading 39374 ms + waiting between a parent ready and its child requested 1157 ms + ready to displayed 7 ms (overlaps of early requests: 834 ms)
+
+final cut: 105 tiles (59 in view), LODs {"0":1,"1":8,"3":5,"4":8,"5":9,"6":10,"7":10,"8":7,"9":9,"10":8,"11":6,"12":9,"13":11,"14":4}, instances drawn 105, with a junction 99, unbalanced edges at the end 0, DEM tiles in memory 168
+instances reading a DEM tile coarser than themselves: 28
