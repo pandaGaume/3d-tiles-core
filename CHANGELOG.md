@@ -110,4 +110,4 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ### Removed
 
-- The Babylon.js examples moved to [3d-tiles-babylon](https://github.com/pandaGaume/3d-tiles-babylon), together with the new `@spacexr/3d-tiles-babylon` package extracted from them.
+- The Babylon.js examples moved to the 3d-tiles-babylon repository, together with the new `@spacexr/3d-tiles-babylon` package extracted from them; both now live in [spacexr-rendering](https://github.com/pandaGaume/spacexr-rendering).

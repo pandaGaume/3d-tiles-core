@@ -242,7 +242,7 @@ The resolved `IMetadataSnapshot` is passed to content attachment and glyph publi
 
 ## Current boundary
 
-The generic runtime owns traversal, availability and resource lifecycle. Web tile addressing, tile pyramids and HTTP tile sources live in the renderer-neutral `@spacexr/tiles` package, rasters in `@spacexr/raster` and DEM decoding and surfaces in `@spacexr/dem`, which adapters call from their activation port. Rendering, glTF decoding, terrain grid creation, shader selection and engine-specific resource pooling remain responsibilities of an adaptation package such as `@spacexr/3d-tiles-babylon`, maintained in [3d-tiles-babylon](https://github.com/pandaGaume/3d-tiles-babylon).
+The generic runtime owns traversal, availability and resource lifecycle. Web tile addressing, tile pyramids and HTTP tile sources live in the renderer-neutral `@spacexr/tiles` package, rasters in `@spacexr/raster` and DEM decoding and surfaces in `@spacexr/dem`, which adapters call from their activation port. Rendering, glTF decoding, terrain grid creation, shader selection and engine-specific resource pooling remain responsibilities of an adaptation package such as `@spacexr/3d-tiles-babylon`, maintained in [spacexr-rendering](https://github.com/pandaGaume/spacexr-rendering/tree/main/packages/core).
 
 ## Cube tilesets
 
