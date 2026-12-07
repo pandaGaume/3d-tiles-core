@@ -417,7 +417,7 @@ Vocabulary used below:
 
 ### 4.1 Who runs a frame, and when
 
-[runtime-driver.ts](../../spacexr-rendering/packages/core/src/runtime/runtime-driver.ts), `BabylonRuntimeDriver`:
+[runtime-driver.ts](../../spacexr-rendering/packages/3d-tiles-babylon/src/runtime/runtime-driver.ts), `BabylonRuntimeDriver`:
 
 ```text
 after each rendered frame (scene.onAfterRenderObservable):
@@ -711,7 +711,7 @@ The bounding volume of a child comes from the resolver of the cube source ([grid
 
 ### 4.9 Activation in the adapter and the DEM
 
-[gpu-terrain-engine.ts:279](../../spacexr-rendering/packages/core/src/terrain/gpu/gpu-terrain-engine.ts#L279), `GpuTerrainEngine.activate`:
+[gpu-terrain-engine.ts:279](../../spacexr-rendering/packages/3d-tiles-babylon/src/terrain/gpu/gpu-terrain-engine.ts#L279), `GpuTerrainEngine.activate`:
 
 ```text
 activate(context):
@@ -739,7 +739,7 @@ activateNode(node):                                                      # line 
 deactivateNode(node): adapter.presentation.hide(...); node.selected = false
 ```
 
-`GpuTerrainEngine.present` marks the handle presented and sets `dirty`; before the next render `rebuild` computes the instances ([gpu-terrain-engine.ts:494](../../spacexr-rendering/packages/core/src/terrain/gpu/gpu-terrain-engine.ts#L494)):
+`GpuTerrainEngine.present` marks the handle presented and sets `dirty`; before the next render `rebuild` computes the instances ([gpu-terrain-engine.ts:494](../../spacexr-rendering/packages/3d-tiles-babylon/src/terrain/gpu/gpu-terrain-engine.ts#L494)):
 
 ```text
 rebuild():
@@ -859,7 +859,7 @@ When a tile must be displayed and is not ready, `retainVisibleSelectedDescendant
 
 ### 6.4 A drawn tile without its elevation page
 
-An instance whose DEM tile is not in memory, or which gets no layer because the texture array is full, is drawn with a height of 0 ([elevation-pages.ts:104](../../spacexr-rendering/packages/core/src/terrain/gpu/elevation-pages.ts#L104), `if (reference.w < 0.0) return 0.0` in the vertex shader). On a body whose ground is far from the reference surface (2.1 km under it at Jezero) the tile is then a slab far from its neighbours. `present` reloads a DEM tile that left the cache, asynchronously (gpu-terrain-engine.ts:372). **Not observed in these runs.**
+An instance whose DEM tile is not in memory, or which gets no layer because the texture array is full, is drawn with a height of 0 ([elevation-pages.ts:104](../../spacexr-rendering/packages/3d-tiles-babylon/src/terrain/gpu/elevation-pages.ts#L104), `if (reference.w < 0.0) return 0.0` in the vertex shader). On a body whose ground is far from the reference surface (2.1 km under it at Jezero) the tile is then a slab far from its neighbours. `present` reloads a DEM tile that left the cache, asynchronously (gpu-terrain-engine.ts:372). **Not observed in these runs.**
 
 ### 6.5 Edges
 
