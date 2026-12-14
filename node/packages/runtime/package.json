@@ -1,6 +1,6 @@
 {
     "name": "@spacexr/3d-tiles-runtime",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "description": "Renderer-neutral 3D Tiles traversal, content lifecycle and metadata runtime.",
     "type": "module",
     "license": "Apache-2.0",
